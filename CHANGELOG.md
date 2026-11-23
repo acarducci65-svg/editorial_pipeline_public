@@ -4,6 +4,59 @@ Tutte le modifiche rilevanti di Editorial Pipeline sono documentate qui.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e le versioni seguono [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.3.1] - 2026-11-23
+
+### Added
+
+- Indice `dist/web/index.html`: con `[publishing.redazione_service].enabled = true`
+  ogni unità mostra lo stato live dell'articolo («Online», «Programmato» con
+  conto alla rovescia, «Bozza»), letto da `api_base` ogni 30 secondi quando la
+  pagina è servita via `http(s)`. Senza servizio attivo l'indice resta offline,
+  con CSP `connect-src`/`form-action 'none'` e senza codice di rete (T-109).
+- Console redazionale: copertina facoltativa dell'articolo, mostrata fra
+  l'intestazione e il testo. Si legge dal campo `cover` del front matter (percorso
+  relativo; alt da `cover_alt`, altrimenti dal titolo; didascalia da
+  `cover_caption`) oppure da `cover.*`/`tavola.*` (`.jpg`, `.jpeg`, `.png`,
+  `.webp`, `.avif`) nella cartella dell'unità, in `content/posts/<post_id>/` o in
+  `site/content/posts/<post_id>/`. L'immagine viene copiata in
+  `dist/web/assets/<post_id>/`; percorsi fuori dalla radice del progetto, assoluti,
+  URL e link simbolici vengono ignorati senza errore (T-112).
+
+### Changed
+
+- I template HTML (console, articolo per il sito d'autore, slide del carosello)
+  usano `hyphens: none` al posto di `hyphens: auto`: niente più sillabazione
+  automatica nel testo impaginato (T-112).
+- Scaffold `editorial.example.toml`: `approval_phrase` di Gate 1 e Gate 2 usa il
+  segnaposto canonico `{unit_id}`, e `[gates.gate2].allowed_actions` include
+  `export_markdown` e `archive` (T-107).
+
+### Fixed
+
+- `validate_excerpt` (`domain/gates.py`) accetta anche il segnaposto storico
+  `{{UNIT_ID}}` in `approval_phrase`, così le configurazioni create dai vecchi
+  scaffold continuano a validare la frase di approvazione del Direttore (T-107).
+- Console redazionale, pannello «Decisione di uscita»: l'URL di invio si legge con
+  `form.getAttribute('action')`, perché `form.action` veniva oscurato dal
+  `RadioNodeList` dei campi `action` e la richiesta partiva verso un indirizzo
+  errato (T-110).
+- `publish --target static_site`: se il front matter imposta `title`, il `# Titolo`
+  iniziale del corpo viene rimosso dalla copia esportata, così il generatore
+  statico non duplica l'H1. I titoli `##`, il front matter e il resto del testo
+  restano invariati (T-111).
+
+### Documentation
+
+- Skill `editorial-pipeline`: con `[publishing.redazione_service].enabled = true`
+  la sincronizzazione di `site/static/redazione/` con `[paths].dist/` è
+  obbligatoria dopo `view` e prima della domanda del Gate 1 e del Gate 2, e di
+  nuovo dopo la rigenerazione post-pubblicazione; il `git push` verso il server
+  resta subordinato alla conferma esplicita del Direttore (T-106).
+- Skill: nel bootstrap `approval_phrase` usa `{unit_id}` (graffa singola), non
+  `{{UNIT_ID}}`; per export su sito statico o archivio del bundle
+  `allowed_actions` deve includere `export_markdown` e `archive` (T-108).
+- README e manuale utente allineati alla versione 1.3.1.
+
 ## [1.3.0] - 2026-11-18
 
 ### Added
