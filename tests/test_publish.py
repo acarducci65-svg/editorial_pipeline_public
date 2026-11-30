@@ -576,3 +576,36 @@ def test_strip_leading_h1_helper(text: str, expected: str | None) -> None:
     data = text.encode("utf-8")
     assert strip_leading_h1(data) == (data if expected is None else expected.encode("utf-8"))
     assert strip_leading_h1(b"\xff\xfe# T") == b"\xff\xfe# T"
+
+
+def test_dist_archive_excludes_existing_packages(project: Path) -> None:
+    packages_dir = project / "dist/packages"
+    packages_dir.mkdir(parents=True, exist_ok=True)
+    existing_archive = packages_dir / "post_00.tar.gz"
+    existing_archive.write_bytes(b"previous_archive_data")
+
+    approve(project, ["archive"])
+    assert run(project, "--target", "dist_archive") == 0
+
+    new_archive = packages_dir / "post_01.tar.gz"
+    assert new_archive.is_file()
+    with tarfile.open(new_archive, mode="r:gz") as tar:
+        names = tar.getnames()
+        assert not any(name.endswith(".tar.gz") for name in names)
+        assert not any("dist/packages" in name for name in names)
+        assert "dist/social/post_01/slide.png" in names
+        assert "publish_manifest.json" in names
+
+
+def test_dist_archive_allow_overwrite(project: Path) -> None:
+    with (project / "editorial.toml").open("a", encoding="utf-8") as stream:
+        stream.write("\n[publishing]\nallow_overwrite = true\n")
+    packages_dir = project / "dist/packages"
+    packages_dir.mkdir(parents=True, exist_ok=True)
+    target_archive = packages_dir / "post_01.tar.gz"
+    target_archive.write_bytes(b"old_data")
+
+    approve(project, ["archive"])
+    assert run(project, "--target", "dist_archive") == 0
+    assert target_archive.read_bytes() != b"old_data"
+

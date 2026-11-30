@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -85,7 +86,12 @@ class NotebookLMAdapter(RagProvider):
         for index, claim in enumerate(claims, 1):
             if index > 1:
                 time.sleep(0.5)
-            question = f"Verifica se la seguente affermazione e' supportata dalle fonti: '{claim}'"
+            question = (
+                f"Verifica se la seguente affermazione e' supportata dalle fonti: '{claim}'. "
+                "Apri la risposta con una riga contenente esattamente uno dei seguenti verdetti: "
+                "VERDICT: SUPPORTED, VERDICT: PARTIAL oppure VERDICT: NOT_SUPPORTED. "
+                "Poi fornisci una breve spiegazione con citazioni delle fonti."
+            )
             args = [
                 self._cli_path,
                 "query",
@@ -153,7 +159,16 @@ class NotebookLMAdapter(RagProvider):
             citations is not None and not isinstance(citations, list)
         ):
             raise RagUnavailableError("NotebookLM returned an invalid JSON response")
-        normalized = answer.casefold()
+        verdict_match = re.search(
+            r"^[ \t]*(?:VERDICT|VERDETTO)[ \t]*:[ \t]*"
+            r"(NOT_SUPPORTED|NON[ _]SUPPORTATO|SUPPORTED|SUPPORTATO|PARTIAL|PARZIALE)\b",
+            answer.replace("**", ""),
+            re.IGNORECASE | re.MULTILINE,
+        )
+        verdict = verdict_match.group(1).casefold() if verdict_match else None
+        # Legacy answers mix the judgment with source quotations. Ignore only
+        # paired quotations, retaining negative/uncertain judgments outside them.
+        normalized = re.sub(r'"[^\"]*"|«[^»]*»|“[^”]*”', " ", answer).casefold()
         negative = (
             "not supported",
             "unsupported",
@@ -169,9 +184,17 @@ class NotebookLMAdapter(RagProvider):
             "non ci sono prove",
         )
         uncertain = ("partial", "uncertain", "inconclusive", "parzial", "incert", "may be")
-        if not citations or not any(citations) or any(phrase in normalized for phrase in negative):
+        if (
+            not citations
+            or not any(citations)
+            or verdict in ("not_supported", "non_supportato", "non supportato")
+            or (verdict is None and any(phrase in normalized for phrase in negative))
+        ):
             state, reason = VerificationState.BLOCK, "not supported by notebook sources"
-        elif not answer.strip() or any(phrase in normalized for phrase in uncertain):
+        elif verdict in ("partial", "parziale") or (
+            verdict is None
+            and (not answer.strip() or any(phrase in normalized for phrase in uncertain))
+        ):
             state, reason = VerificationState.WARN, "requires review of notebook evidence"
         else:
             state, reason = VerificationState.OK, "supported by notebook sources"

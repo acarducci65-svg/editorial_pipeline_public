@@ -536,14 +536,23 @@ def _write_gate_receipt(project: Path, gate: int) -> Path:
             bundle[f"{key}_digest"] = digest(folder.parent / f"{name}.json", project)
     else:
         bundle["gate1_digest"] = digest(folder / "gate1.json", project)
-        paths = load_config(project / "editorial.toml").resolve_paths(project)
+        cfg = load_config(project / "editorial.toml")
+        paths = cfg.resolve_paths(project)
         reports = paths.get("paths.reports")
+        archive_dir_val = (
+            cfg.publishing.archive_dir
+            if cfg.publishing and cfg.publishing.archive_dir
+            else f"{cfg.paths.dist}/packages"
+        )
+        archive_dir = (project / archive_dir_val.replace("\\", "/")).resolve()
         bundle["artifacts"] = {
             p.relative_to(project).as_posix(): digest(p, project)
             for p in (project / "dist").rglob("*")
             if p.is_file()
             and p.name != ".gitkeep"
             and (reports is None or not p.resolve().is_relative_to(reports))
+            and not p.resolve().is_relative_to(archive_dir)
+            and not p.name.endswith(".tar.gz")
         }
     receipt: dict[str, Any] = {
         "schema_version": 1,

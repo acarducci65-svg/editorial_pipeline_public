@@ -407,7 +407,12 @@ def test_remote_supported(nlm: Mock, tmp_path: Path, field: str, references: str
         "query",
         "notebook",
         "test-corpus",
-        "Verifica se la seguente affermazione e' supportata dalle fonti: 'claim; echo unsafe'",
+        (
+            "Verifica se la seguente affermazione e' supportata dalle fonti: 'claim; echo unsafe'. "
+            "Apri la risposta con una riga contenente esattamente uno dei seguenti verdetti: "
+            "VERDICT: SUPPORTED, VERDICT: PARTIAL oppure VERDICT: NOT_SUPPORTED. "
+            "Poi fornisci una breve spiegazione con citazioni delle fonti."
+        ),
         "--json",
         "--timeout",
         "12.5",
@@ -457,6 +462,74 @@ def test_remote_classification(
 ) -> None:
     nlm.return_value.stdout = json.dumps({"answer": answer, "citations": citations})
     assert NotebookLMAdapter("test-corpus").verify(["claim"], tmp_path)[0].state is state
+
+
+@pytest.mark.parametrize(
+    "verdict,state",
+    [
+        ("VERDICT: SUPPORTED", VerificationState.OK),
+        ("VERDICT: NOT_SUPPORTED", VerificationState.BLOCK),
+        ("VERDICT: PARTIAL", VerificationState.WARN),
+        ("VERDETTO: SUPPORTATO", VerificationState.OK),
+        ("VERDETTO: NON_SUPPORTATO", VerificationState.BLOCK),
+        ("VERDETTO: NON SUPPORTATO", VerificationState.BLOCK),
+        ("VERDETTO: PARZIALE", VerificationState.WARN),
+        ("**VERDICT:** SUPPORTED", VerificationState.OK),
+        ("**VERDICT: SUPPORTED**", VerificationState.OK),
+        ("  **verdetto:** supportato", VerificationState.OK),
+        ("verdict: partial", VerificationState.WARN),
+    ],
+)
+def test_remote_explicit_verdict_overrides_explanation(
+    verdict: str, state: VerificationState
+) -> None:
+    output = json.dumps(
+        {
+            "answer": verdict + '\nThe source says "provide details to contradict it"; uncertain.',
+            "citations": ["source"],
+        }
+    )
+    finding = NotebookLMAdapter._finding(output, 1)
+    assert finding.state is state
+    assert finding.code == "rag.claim"
+    assert "contradict" not in finding.message
+
+
+@pytest.mark.parametrize("citations", [None, [], {}, [None, "", {}]])
+@pytest.mark.parametrize("verdict", ["SUPPORTED", "PARTIAL", "NOT_SUPPORTED"])
+def test_remote_explicit_verdict_requires_citations(citations: object, verdict: str) -> None:
+    output = json.dumps({"answer": f"VERDICT: {verdict}", "citations": citations})
+    assert NotebookLMAdapter._finding(output, 1).state is VerificationState.BLOCK
+
+
+@pytest.mark.parametrize("quotes", [('"', '"'), ("«", "»"), ("“", "”")])
+@pytest.mark.parametrize(
+    "judgment,state",
+    [
+        ("Supported by the source", VerificationState.OK),
+        ("The sources contradict the claim", VerificationState.BLOCK),
+        ("Partial support", VerificationState.WARN),
+    ],
+)
+def test_remote_legacy_ignores_quoted_markers(
+    quotes: tuple[str, str], judgment: str, state: VerificationState
+) -> None:
+    answer = (
+        f"{judgment}: {quotes[0]}provide details to contradict it{quotes[1]}. "
+        f"{quotes[0]}uncertain evidence{quotes[1]}"
+    )
+    output = json.dumps({"answer": answer, "citations": ["source"]})
+    assert NotebookLMAdapter._finding(output, 1).state is state
+
+
+def test_remote_quoted_verdict_is_not_a_judgment() -> None:
+    output = json.dumps(
+        {
+            "answer": 'The sources contradict the claim. "VERDICT: SUPPORTED" is quoted.',
+            "citations": ["source"],
+        }
+    )
+    assert NotebookLMAdapter._finding(output, 1).state is VerificationState.BLOCK
 
 
 @pytest.mark.parametrize(

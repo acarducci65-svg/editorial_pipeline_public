@@ -275,12 +275,20 @@ def _check_gate(
                 "Gate 2: actions not permitted or absent from excerpt"
             )
         reports = paths.get("paths.reports")
+        archive_dir_val = (
+            config.publishing.archive_dir
+            if config.publishing and config.publishing.archive_dir
+            else f"{config.paths.dist}/packages"
+        )
+        archive_dir = (root / archive_dir_val.replace("\\", "/")).resolve()
         artifacts = {
             relative_path(file, root): digest(file, root)
             for file in paths["paths.dist"].rglob("*")
             if file.is_file()
             and file.name != ".gitkeep"
             and (reports is None or not file.resolve().is_relative_to(reports))
+            and not file.resolve().is_relative_to(archive_dir)
+            and not file.name.endswith(".tar.gz")
         }
         expected_second = {
             "draft_digest": expected["draft_digest"],

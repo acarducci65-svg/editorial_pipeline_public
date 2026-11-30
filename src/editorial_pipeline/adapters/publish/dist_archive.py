@@ -28,10 +28,18 @@ class DistArchivePublisher(PublishAdapter):
         files, metadata = self.snapshot(post_id, draft_path, artifacts, allowed_actions, config)
         directory = config.publishing.archive_dir if config.publishing else None
         directory = directory or f"{config.paths.dist}/packages"
-        output = self.destination(directory, config) / f"{post_id}.tar.gz"
+        archive_dest = self.destination(directory, config)
+        output = archive_dest / f"{post_id}.tar.gz"
         self.safe_path(output.relative_to(self.root).as_posix())
-        if output.exists():
+        allow_overwrite = bool(config.publishing and config.publishing.allow_overwrite)
+        if output.exists() and not allow_overwrite:
             raise ValueError("publishing destination already exists")
+        files = {
+            name: data
+            for name, data in files.items()
+            if not name.endswith(".tar.gz")
+            and not (self.root / name.replace("\\", "/")).resolve().is_relative_to(archive_dest)
+        }
         manifest = {
             **metadata,
             "post_id": post_id,
@@ -42,7 +50,8 @@ class DistArchivePublisher(PublishAdapter):
         files["publish_manifest.json"] = json.dumps(manifest, sort_keys=True, indent=2).encode()
         if not dry_run:
             output.parent.mkdir(parents=True, exist_ok=True)
-            with output.open("xb") as stream, tarfile.open(fileobj=stream, mode="w:gz") as archive:
+            mode = "wb" if allow_overwrite else "xb"
+            with output.open(mode) as stream, tarfile.open(fileobj=stream, mode="w:gz") as archive:
                 for name, data in files.items():
                     info = tarfile.TarInfo(name)
                     info.size = len(data)
