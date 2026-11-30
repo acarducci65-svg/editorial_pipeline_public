@@ -608,4 +608,3 @@ def test_dist_archive_allow_overwrite(project: Path) -> None:
     approve(project, ["archive"])
     assert run(project, "--target", "dist_archive") == 0
     assert target_archive.read_bytes() != b"old_data"
-
