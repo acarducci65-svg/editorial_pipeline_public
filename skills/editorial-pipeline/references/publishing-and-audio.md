@@ -106,12 +106,13 @@ Quando **non** usarlo:
 
 Senza l'autorizzazione del Direttore non si elimina nulla, nemmeno una puntata palesemente superata: la si segnala nel pacchetto Gate 2. Rigenerare l'audio dopo il pacchetto Gate 2 rende la ricevuta `stale` (§2.5).
 
-**Durata e formato della puntata: `--length` e `--overview-format`.**
+**Durata, formato e stile della puntata: `--length`, `--overview-format` e `--style`.**
 
 | Opzione `build-audio` | Chiave `[audio]` | Valori | Default | Diventa in `nlm audio create` |
 |---|---|---|---|---|
 | `--length` | `length` | `short`, `default`, `long` | **`short`** | `--length` |
 | `--overview-format` | `overview_format` | `deep_dive`, `brief`, `critique`, `debate` | `deep_dive` | `--format` |
+| `--style` | `style` | `standard`, `intervista`, `contraddittorio`, `racconto`, `sintesi` | `standard` | blocco «Impostazione dialogica» nel `--focus` (nessuno con `standard`) |
 
 Precedenza: opzione della CLI > `[audio]` di `editorial.toml` > default del modello. Un valore fuori elenco è rifiutato dalla CLI o dalla validazione di `editorial.toml`.
 
@@ -120,12 +121,26 @@ Precedenza: opzione della CLI > `[audio]` di `editorial.toml` > default del mode
 provider = "notebooklm"
 length = "short"               # default: puntata breve, indicativamente 6–10 minuti
 overview_format = "deep_dive"  # conversazione di approfondimento a due conduttori
+style = "standard"             # impostazione dialogica: nessuna direttiva aggiuntiva
 ```
 
 - **`short` è il default editoriale.** Con `default` o `long` la puntata arriva facilmente a 20 minuti e oltre, e il tempo in più si riempie di raccordi, ripetizioni e divagazioni senza claim. Un articolo con pochi claim verificati regge una puntata breve. Passate a `default` o `long` solo su indicazione del Direttore (un'inchiesta lunga con molti claim, per esempio), non per «arricchire» l'audio.
 - **`--overview-format`** sceglie lo stile della Audio Overview: `deep_dive` (approfondimento, lo standard), `brief` (sintesi), `critique` e `debate` (commento o contraddittorio). Questi ultimi due spingono i conduttori a valutazioni proprie: usateli solo se il Direttore lo chiede, e all'ascolto controllate con più attenzione.
 - `--format` di `build-audio` resta il **contenitore del file** (`m4a`, default e formato nativo di NotebookLM; `mp3` solo se la destinazione lo richiede). Non confondetelo con `--overview-format`, che la CLI traduce in `--format` di `nlm audio create`.
-- La ricognizione dello Studio (passo 1 della sequenza qui sopra) non guarda durata, formato né `--focus`: una puntata `completed` generata con impostazioni diverse viene riscaricata com'è. Per cambiare `--length` o `--overview-format` su un taccuino che contiene già una puntata serve una nuova generazione con `--new`, quindi l'autorizzazione del Direttore (§2.5).
+- La ricognizione dello Studio (passo 1 della sequenza qui sopra) non guarda durata, formato né `--focus`: una puntata `completed` generata con impostazioni diverse viene riscaricata com'è. Per cambiare `--length` o `--overview-format` su un taccuino che contiene già una puntata serve una nuova generazione con `--new`, quindi l'autorizzazione del Direttore (§2.5). Lo stesso vale per `--style`.
+- **`--style`** imposta ruoli e ritmo dei conduttori: `standard` (nessuna direttiva, il comportamento di sempre), `intervista` (un conduttore pone domande brevi, l'altro risponde attenendosi ai claim), `contraddittorio` (letture distinte degli stessi claim a confronto, con limiti, condizioni e incertezze dichiarate dalle fonti), `racconto` (sequenza ordinata: contesto, dati, implicazioni dichiarate dalle fonti), `sintesi` (un claim alla volta per punti essenziali, con riepilogo finale). La direttiva entra nel `--focus` come blocco «Impostazione dialogica», prima dell'elenco dei claim, e non tocca i vincoli numerati qui sotto né le voci di `extra_forbidden`.
+
+**Combinazioni consigliate anti-monotonia.** Le voci di NotebookLM non sono selezionabili: per variare puntate o rubriche successive senza costi aggiuntivi si alternano formato e stile. Ogni combinazione resta soggetta al `--focus` e all'ascolto integrale (§2.5); scelte diverse dal default si fanno su indicazione del Direttore.
+
+| `--overview-format` | `--style` | Effetto | Quando |
+|---|---|---|---|
+| `deep_dive` | `intervista` | Domanda e risposta fra i due conduttori | Spiegare un tema tecnico o un dato complesso |
+| `debate` | `contraddittorio` | Tesi e obiezioni a confronto | Temi con letture diverse documentate nei claim |
+| `deep_dive` | `racconto` | Ricostruzione in sequenza | Inchieste, cronologie, casi |
+| `brief` | `sintesi` | Puntata breve **a voce singola** | Aggiornamenti, rubriche rapide; spezza il formato a due conduttori |
+| `critique` | `contraddittorio` | Valutazione critica con repliche | Recensioni, analisi di un documento o di uno studio |
+
+`debate` e `critique` spingono i conduttori a valutazioni proprie: all'ascolto controllate con più attenzione che ogni giudizio resti ancorato a un claim.
 
 **Regole editoriali nel `--focus` (vincolanti, inviate in automatico).** La CLI non manda a NotebookLM solo i claim. Il `--focus` comincia con un blocco di vincoli per i conduttori e poi elenca le affermazioni verificate, una per riga, nella forma `- <testo> (fonte <key>, <locator>)`. I vincoli:
 
