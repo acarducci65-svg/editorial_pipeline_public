@@ -399,6 +399,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 action="store_true",
                 help="NotebookLM only: ignore existing Studio audio and generate a new episode",
             )
+            p.add_argument(
+                "--focus-file",
+                default=None,
+                help="NotebookLM only: UTF-8 text file with extra editorial corrections appended to the Studio focus prompt",
+            )
             p.add_argument("--dry-run", action="store_true")
         if name == "build-visual":
             p.add_argument("--dry-run", action="store_true")
@@ -552,6 +557,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             adapter = args.provider or (
                 config.audio.provider if config.audio else config.providers.audio.adapter
             )
+            if args.focus_file and adapter != "notebooklm":
+                raise ValueError("--focus-file is supported only by the notebooklm audio provider")
+            extra_focus: str | None = None
+            if args.focus_file is not None:
+                candidate = Path(args.focus_file)
+                focus_path = candidate if candidate.is_file() else root / candidate
+                if not focus_path.is_file():
+                    raise ValueError("focus file does not exist")
+                try:
+                    extra_focus = focus_path.read_text(encoding="utf-8").strip()
+                except (OSError, UnicodeDecodeError) as exc:
+                    raise ValueError("focus file must be a readable UTF-8 text file") from exc
+                if not extra_focus:
+                    raise ValueError("focus file must not be empty")
             audio_provider: AudioProvider
             notebooklm: NotebookLMAdapter | None = None
             if adapter in ("script_only", "none"):
@@ -574,6 +593,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     overview_format=args.overview_format or audio_config.overview_format,
                     forbidden_phrases=tuple(config.register.extra_forbidden),
                     style=args.style or audio_config.style,
+                    **({"extra_focus": extra_focus} if extra_focus is not None else {}),
                 )
                 audio_provider = notebooklm
                 if args.provider is None and not args.dry_run:

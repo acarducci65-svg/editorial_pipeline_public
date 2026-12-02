@@ -1388,3 +1388,85 @@ def test_invalid_audio_style_in_config_is_rejected(
     assert run(project, "--provider", "notebooklm", "--dry-run") != 0
     capsys.readouterr()
     assert snapshot(project) == before
+
+
+def test_notebooklm_extra_focus_appended_to_focus_prompt(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from editorial_pipeline.adapters.audio.notebooklm import NotebookLMAdapter
+
+    captured_focus: list[str] = []
+
+    def fake_json(self: NotebookLMAdapter, args: list[str]) -> dict[str, object]:
+        if args[:2] == ["studio", "status"]:
+            if "--artifact-id" in args:
+                return {"artifacts": [{"artifact_id": "art-1", "type": "audio", "status": "completed"}]}
+            return {"artifacts": []}
+        if args[:2] == ["audio", "create"]:
+            captured_focus.append(args[args.index("--focus") + 1])
+            return {"artifact_id": "art-1"}
+        raise AssertionError(f"Unexpected nlm args: {args}")
+
+    def fake_run(self: NotebookLMAdapter, args: list[str]) -> str:
+        if args[:2] == ["download", "audio"]:
+            out = Path(args[args.index("--output") + 1])
+            target = out if out.is_absolute() else project / out
+            target.write_bytes(b"mock m4a")
+            return ""
+        raise AssertionError(f"Unexpected nlm run args: {args}")
+
+    monkeypatch.setattr(NotebookLMAdapter, "preflight", lambda self: "nb-1")
+    monkeypatch.setattr(NotebookLMAdapter, "_json", fake_json)
+    monkeypatch.setattr(NotebookLMAdapter, "_run", fake_run)
+
+    adapter = NotebookLMAdapter(
+        project,
+        extra_focus="Errore 1: non confondere 11,7% della filiera con il 20% dei chip <5 nm.",
+    )
+    output = project / "dist/audio/post_01"
+    result = adapter.build(
+        "post_01",
+        "Bozza",
+        [{"key": "src", "claims": [{"text": "Claim 1", "locator": "p. 1"}]}],
+        output,
+        force_new=True,
+    )
+    assert result.status == "BUILT"
+    assert len(captured_focus) == 1
+    assert "Correzioni obbligatorie rispetto alle generazioni precedenti" in captured_focus[0]
+    assert "Errore 1: non confondere 11,7% della filiera" in captured_focus[0]
+    assert captured_focus[0].index("Correzioni obbligatorie") < captured_focus[0].index(
+        "Affermazioni verificate"
+    )
+
+
+def test_cli_focus_file_passing_and_validation(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from unittest.mock import patch
+
+    from editorial_pipeline.adapters.audio import AudioResult
+
+    focus_file = project / "corrections.txt"
+    focus_file.write_text("Correggi data Draghi settembre 2024.", encoding="utf-8")
+
+    with patch("editorial_pipeline.cli.commands.NotebookLMAdapter") as adapter:
+        adapter.return_value.build.return_value = AudioResult(
+            status="DRY_RUN", provider="notebooklm", audio_files=[]
+        )
+        assert (
+            run(project, "--provider", "notebooklm", "--focus-file", str(focus_file), "--dry-run")
+            == 0
+        )
+        assert adapter.call_args.kwargs["extra_focus"] == "Correggi data Draghi settembre 2024."
+
+    assert run(project, "--provider", "script_only", "--focus-file", str(focus_file)) != 0
+    assert "--focus-file is supported only" in capsys.readouterr().err
+
+    assert run(project, "--provider", "notebooklm", "--focus-file", str(project / "missing.txt")) != 0
+    assert "does not exist" in capsys.readouterr().err
+
+    empty_file = project / "empty.txt"
+    empty_file.write_text("   \n", encoding="utf-8")
+    assert run(project, "--provider", "notebooklm", "--focus-file", str(empty_file)) != 0
+    assert "must not be empty" in capsys.readouterr().err

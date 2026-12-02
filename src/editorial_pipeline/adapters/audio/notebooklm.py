@@ -112,6 +112,7 @@ class NotebookLMAdapter(AudioProvider):
         overview_format: OverviewFormat = "deep_dive",
         forbidden_phrases: Sequence[str] = (),
         style: AudioStyle = "standard",
+        extra_focus: str | None = None,
     ) -> None:
         super().__init__(project_root)
         if not math.isfinite(timeout) or timeout <= 0:
@@ -154,6 +155,7 @@ class NotebookLMAdapter(AudioProvider):
         self.forbidden_phrases = tuple(
             " ".join(phrase.split()) for phrase in forbidden_phrases if phrase.strip()
         )
+        self.extra_focus = extra_focus.strip() if extra_focus and extra_focus.strip() else None
 
     @property
     def filename(self) -> str:
@@ -237,6 +239,11 @@ class NotebookLMAdapter(AudioProvider):
         directive = STYLE_DIRECTIVES[self.style]
         if directive:
             parts.append(f"Impostazione dialogica: {directive}")
+        if self.extra_focus:
+            parts.append(
+                "Correzioni obbligatorie rispetto alle generazioni precedenti (errori da NON ripetere):\n"
+                + self.extra_focus
+            )
         parts.append("Affermazioni verificate (testo, fonte, locator):\n" + claims)
         return "\n\n".join(parts)
 
