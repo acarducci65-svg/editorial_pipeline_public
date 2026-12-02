@@ -8,6 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from editorial_pipeline.adapters.audio.notebooklm import AudioStyle
 from editorial_pipeline.cli.commands import main
 from editorial_pipeline.config.models import AudioConfig
 from tests.test_cli import ROOT, _refresh_evidence, _write_gate_receipt
@@ -675,6 +676,7 @@ def test_audio_section_passes_runtime_options(
         overview_format="deep_dive",
         forbidden_phrases=SAMPLE_FORBIDDEN,
         style="standard",
+        extra_focus=None,
     )
     passed_sources = adapter.return_value.build.call_args.args[2]
     assert len(passed_sources) == 2
@@ -1186,7 +1188,13 @@ def test_cli_rejects_invalid_length(project: Path, capsys: pytest.CaptureFixture
 
 # --- T-114: dialog style presets --style / [audio].style ------------------------------
 
-ALL_STYLES = ("standard", "intervista", "contraddittorio", "racconto", "sintesi")
+ALL_STYLES: tuple[AudioStyle, ...] = (
+    "standard",
+    "intervista",
+    "contraddittorio",
+    "racconto",
+    "sintesi",
+)
 NON_STANDARD_STYLES = ALL_STYLES[1:]
 STYLE_SOURCES = [{"key": "src", "claims": [{"text": "Il gettito cresce.", "locator": "tab. 2"}]}]
 
@@ -1204,12 +1212,12 @@ def test_style_constants_are_consistent() -> None:
 
 
 @pytest.mark.parametrize("style", ALL_STYLES)
-def test_notebooklm_accepts_all_styles(project: Path, style: str) -> None:
+def test_notebooklm_accepts_all_styles(project: Path, style: AudioStyle) -> None:
     from editorial_pipeline.adapters.audio import NotebookLMAdapter
 
-    adapter = NotebookLMAdapter(project, style=style)  # type: ignore[arg-type]
+    adapter = NotebookLMAdapter(project, style=style)
     assert adapter.style == style
-    assert AudioConfig(style=style).style == style  # type: ignore[arg-type]
+    assert AudioConfig(style=style).style == style
 
 
 def test_style_defaults_to_standard(project: Path) -> None:
@@ -1400,7 +1408,9 @@ def test_notebooklm_extra_focus_appended_to_focus_prompt(
     def fake_json(self: NotebookLMAdapter, args: list[str]) -> dict[str, object]:
         if args[:2] == ["studio", "status"]:
             if "--artifact-id" in args:
-                return {"artifacts": [{"artifact_id": "art-1", "type": "audio", "status": "completed"}]}
+                return {
+                    "artifacts": [{"artifact_id": "art-1", "type": "audio", "status": "completed"}]
+                }
             return {"artifacts": []}
         if args[:2] == ["audio", "create"]:
             captured_focus.append(args[args.index("--focus") + 1])
@@ -1463,7 +1473,9 @@ def test_cli_focus_file_passing_and_validation(
     assert run(project, "--provider", "script_only", "--focus-file", str(focus_file)) != 0
     assert "--focus-file is supported only" in capsys.readouterr().err
 
-    assert run(project, "--provider", "notebooklm", "--focus-file", str(project / "missing.txt")) != 0
+    assert (
+        run(project, "--provider", "notebooklm", "--focus-file", str(project / "missing.txt")) != 0
+    )
     assert "does not exist" in capsys.readouterr().err
 
     empty_file = project / "empty.txt"

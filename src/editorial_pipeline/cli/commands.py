@@ -593,7 +593,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     overview_format=args.overview_format or audio_config.overview_format,
                     forbidden_phrases=tuple(config.register.extra_forbidden),
                     style=args.style or audio_config.style,
-                    **({"extra_focus": extra_focus} if extra_focus is not None else {}),
+                    extra_focus=extra_focus,
                 )
                 audio_provider = notebooklm
                 if args.provider is None and not args.dry_run:
