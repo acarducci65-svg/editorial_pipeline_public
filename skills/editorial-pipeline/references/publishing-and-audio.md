@@ -142,6 +142,15 @@ style = "standard"             # impostazione dialogica: nessuna direttiva aggiu
 
 `debate` e `critique` spingono i conduttori a valutazioni proprie: all'ascolto controllate con più attenzione che ogni giudizio resti ancorato a un claim.
 
+**Proposta proattiva al Gate 1 (regola operativa).** Con `F5 = true` e provider `notebooklm`, prima del Gate 1 l'agente:
+
+1. consulta le ultime puntate generate (sottocartelle recenti di `[paths].dist/audio/`, manifest o metadata disponibili, note dei pacchetti Gate 2 precedenti) per sapere quali combinazioni sono già state usate;
+2. sceglie una combinazione adatta al taglio o alla rubrica dell'unità (tabella qui sopra) e diversa da quelle delle ultime 1–2 puntate;
+3. la **propone nel pacchetto Gate 1** con una riga di motivazione (`references/gates_and_evidence.md` §2.3, voce 13);
+4. in F5 applica **solo** ciò che il Direttore approva o indica. Se il Direttore approva il Gate 1 senza confermare la proposta né indicare varianti, F5 usa il default di `[audio]` (`deep_dive` + `standard` se non configurato).
+
+Se le puntate precedenti non sono reperibili, dichiaratelo nella proposta invece di presumere una combinazione.
+
 **Regole editoriali nel `--focus` (vincolanti, inviate in automatico).** La CLI non manda a NotebookLM solo i claim. Il `--focus` comincia con un blocco di vincoli per i conduttori e poi elenca le affermazioni verificate, una per riga, nella forma `- <testo> (fonte <key>, <locator>)`. I vincoli:
 
 1. **Registro sobrio e giornalistico**: tono asciutto, pacato, analitico; niente toni entusiastici, sensazionalistici o da spettacolo.

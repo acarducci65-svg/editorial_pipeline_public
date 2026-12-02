@@ -109,7 +109,8 @@ Presentato in chat in un unico messaggio:
 | 10 | Frasi cambiate da F3, prima/dopo | `draft-review.md` |
 | 11 | Dichiarazione di copertura: «ogni frase fattuale della bozza è in `factcheck.json` o in `excluded`, controllato a mano» | controllo 2.2, passo 4 |
 | 12 | Digest abbreviato (uguale in report, `draft-review.json`, `factcheck.json`) | report CLI |
-| 13 | Domanda di approvazione con la frase esatta da scrivere | `[gates.gate1].question` |
+| 13 | Proposta audio F5 (solo se `F5 = true` con `notebooklm`): coppia `--overview-format` + `--style` motivata dal taglio o dalla rubrica dell'unità e diversa dalle ultime 1–2 puntate; il Direttore la conferma o la cambia nella risposta al Gate 1 | `references/publishing-and-audio.md` §2.2, `[paths].dist/audio/` |
+| 14 | Domanda di approvazione con la frase esatta da scrivere | `[gates.gate1].question` |
 
 Esempio di chiusura del pacchetto:
 
