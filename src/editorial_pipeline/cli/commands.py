@@ -389,6 +389,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 help="NotebookLM overview format (default from [audio], otherwise deep_dive)",
             )
             p.add_argument(
+                "--style",
+                choices=("standard", "intervista", "contraddittorio", "racconto", "sintesi"),
+                default=None,
+                help="NotebookLM dialog style / host roles (default from [audio], otherwise standard)",
+            )
+            p.add_argument(
                 "--new",
                 action="store_true",
                 help="NotebookLM only: ignore existing Studio audio and generate a new episode",
@@ -567,6 +573,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     length=args.length or audio_config.length,
                     overview_format=args.overview_format or audio_config.overview_format,
                     forbidden_phrases=tuple(config.register.extra_forbidden),
+                    style=args.style or audio_config.style,
                 )
                 audio_provider = notebooklm
                 if args.provider is None and not args.dry_run:

@@ -222,6 +222,7 @@ class AudioConfig(Schema):
     timeout_seconds: float = Field(default=60.0, gt=0, allow_inf_nan=False)
     length: Literal["short", "default", "long"] = "short"
     overview_format: Literal["deep_dive", "brief", "critique", "debate"] = "deep_dive"
+    style: Literal["standard", "intervista", "contraddittorio", "racconto", "sintesi"] = "standard"
 
 
 HexColor = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]

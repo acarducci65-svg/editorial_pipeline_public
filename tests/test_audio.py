@@ -674,6 +674,7 @@ def test_audio_section_passes_runtime_options(
         length="short",
         overview_format="deep_dive",
         forbidden_phrases=SAMPLE_FORBIDDEN,
+        style="standard",
     )
     passed_sources = adapter.return_value.build.call_args.args[2]
     assert len(passed_sources) == 2
@@ -759,6 +760,7 @@ def test_notebooklm_audio_adapter_creates_and_downloads(
         "format": audio_format,
         "length": "short",
         "overview_format": "deep_dive",
+        "style": "standard",
     }
     assert (project / result.audio_files[0]).read_bytes() == b"two-voice podcast"
     assert [p.name for p in output.iterdir()] == [f"podcast.{audio_format}"]
@@ -807,6 +809,7 @@ def test_cli_mp3_format_dry_run(project: Path, capsys: pytest.CaptureFixture[str
         "format": "mp3",
         "length": "short",
         "overview_format": "deep_dive",
+        "style": "standard",
     }
     assert snapshot(project) == before
 
@@ -1179,3 +1182,209 @@ def test_cli_rejects_invalid_length(project: Path, capsys: pytest.CaptureFixture
     with pytest.raises(SystemExit):
         run(project, "--provider", "notebooklm", "--length", "medium")
     assert "invalid choice" in capsys.readouterr().err
+
+
+# --- T-114: dialog style presets --style / [audio].style ------------------------------
+
+ALL_STYLES = ("standard", "intervista", "contraddittorio", "racconto", "sintesi")
+NON_STANDARD_STYLES = ALL_STYLES[1:]
+STYLE_SOURCES = [{"key": "src", "claims": [{"text": "Il gettito cresce.", "locator": "tab. 2"}]}]
+
+
+def test_style_constants_are_consistent() -> None:
+    from editorial_pipeline.adapters.audio.notebooklm import AUDIO_STYLES, STYLE_DIRECTIVES
+
+    assert AUDIO_STYLES == ALL_STYLES
+    assert tuple(STYLE_DIRECTIVES) == ALL_STYLES
+    assert STYLE_DIRECTIVES["standard"] == ""
+    for style in NON_STANDARD_STYLES:
+        directive = STYLE_DIRECTIVES[style]
+        assert directive.strip()
+        assert "verificat" in directive
+
+
+@pytest.mark.parametrize("style", ALL_STYLES)
+def test_notebooklm_accepts_all_styles(project: Path, style: str) -> None:
+    from editorial_pipeline.adapters.audio import NotebookLMAdapter
+
+    adapter = NotebookLMAdapter(project, style=style)  # type: ignore[arg-type]
+    assert adapter.style == style
+    assert AudioConfig(style=style).style == style  # type: ignore[arg-type]
+
+
+def test_style_defaults_to_standard(project: Path) -> None:
+    from editorial_pipeline.adapters.audio import NotebookLMAdapter
+
+    assert NotebookLMAdapter(project).style == "standard"
+    assert AudioConfig().style == "standard"
+
+
+@pytest.mark.parametrize("style", ["podcast", "", "Intervista", "--json"])
+def test_notebooklm_rejects_invalid_style(project: Path, style: str) -> None:
+    from pydantic import ValidationError
+
+    from editorial_pipeline.adapters.audio import NotebookLMAdapter
+
+    with pytest.raises(ValueError, match="style"):
+        NotebookLMAdapter(project, style=style)  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        AudioConfig.model_validate({"style": style})
+
+
+def test_focus_standard_style_has_no_dialog_block(project: Path) -> None:
+    from editorial_pipeline.adapters.audio import NotebookLMAdapter
+    from editorial_pipeline.adapters.audio.notebooklm import FOCUS_RULES
+
+    adapter = NotebookLMAdapter(project, forbidden_phrases=("a tutto tondo",))
+    focus = adapter._build_focus(STYLE_SOURCES)
+    assert "Impostazione dialogica:" not in focus
+    forbidden = "6. Espressioni vietate dal progetto, da non pronunciare: 'a tutto tondo'."
+    claims = (
+        "Affermazioni verificate (testo, fonte, locator):\n- Il gettito cresce. (fonte src, tab. 2)"
+    )
+    assert focus == f"{FOCUS_RULES}\n\n{forbidden}\n\n{claims}"
+
+
+@pytest.mark.parametrize("style", NON_STANDARD_STYLES)
+@pytest.mark.parametrize("forbidden", [(), ("a tutto tondo", "game changer")])
+def test_focus_inserts_style_directive(
+    project: Path, style: str, forbidden: tuple[str, ...]
+) -> None:
+    from editorial_pipeline.adapters.audio import NotebookLMAdapter
+    from editorial_pipeline.adapters.audio.notebooklm import FOCUS_RULES, STYLE_DIRECTIVES
+
+    adapter = NotebookLMAdapter(
+        project,
+        style=style,  # type: ignore[arg-type]
+        forbidden_phrases=forbidden,
+    )
+    focus = adapter._build_focus(STYLE_SOURCES)
+    block = f"Impostazione dialogica: {STYLE_DIRECTIVES[style]}"  # type: ignore[index]
+    assert focus.startswith(FOCUS_RULES)
+    assert focus.count("Impostazione dialogica:") == 1
+    assert block in focus
+    claims_header = "Affermazioni verificate (testo, fonte, locator):\n"
+    assert focus.endswith(claims_header + "- Il gettito cresce. (fonte src, tab. 2)")
+    assert focus.index("Perimetro chiuso") < focus.index(block) < focus.index(claims_header)
+    if forbidden:
+        listed = "6. Espressioni vietate dal progetto, da non pronunciare: "
+        assert listed + "'a tutto tondo', 'game changer'." in focus
+        assert focus.index(listed) < focus.index(block)
+    else:
+        assert "Espressioni vietate dal progetto" not in focus
+    # FOCUS_RULES numbering stays 1-5 (+6 for project phrases): no extra numbered rule.
+    assert "7." not in focus
+
+
+@pytest.mark.parametrize("style", ALL_STYLES)
+def test_dry_run_details_expose_style(project: Path, style: str) -> None:
+    from editorial_pipeline.adapters.audio import NotebookLMAdapter
+
+    before = snapshot(project)
+    result = NotebookLMAdapter(project, style=style).build(  # type: ignore[arg-type]
+        "post_01", "Draft", STYLE_SOURCES, project / "dist/audio/post_01", dry_run=True
+    )
+    assert result.status == "DRY_RUN"
+    assert result.details["style"] == style
+    assert snapshot(project) == before
+
+
+def test_notebooklm_create_uses_style_in_focus(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from editorial_pipeline.adapters.audio import NotebookLMAdapter
+    from editorial_pipeline.adapters.audio.notebooklm import STYLE_DIRECTIVES
+
+    calls = _studio_mock(project, monkeypatch, [], ["completed"])
+    result = NotebookLMAdapter(
+        project, corpus_id="sandbox-corpus", style="contraddittorio", overview_format="debate"
+    ).build("post_01", "Draft", STYLE_SOURCES, project / "dist/audio/post_01", force_new=True)
+    create = _created(calls)
+    assert create[create.index("--format") + 1] == "debate"
+    assert f"Impostazione dialogica: {STYLE_DIRECTIVES['contraddittorio']}" in create[-1]
+    assert "--style" not in create
+    assert result.details["style"] == "contraddittorio"
+
+
+def test_cli_style_with_overview_format_dry_run(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = snapshot(project)
+    options = ("--provider", "notebooklm", "--style", "intervista", "--overview-format", "debate")
+    assert run(project, *options, "--dry-run", "--json") == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "DRY_RUN"
+    assert result["details"] == {
+        "language": "it",
+        "format": "m4a",
+        "length": "short",
+        "overview_format": "debate",
+        "style": "intervista",
+    }
+    assert snapshot(project) == before
+
+
+@pytest.mark.parametrize(
+    ("toml", "options", "expected"),
+    [
+        ("", (), "standard"),
+        ('style = "racconto"\n', (), "racconto"),
+        ('style = "racconto"\n', ("--style", "sintesi"), "sintesi"),
+        ("", ("--style", "contraddittorio"), "contraddittorio"),
+    ],
+)
+def test_cli_resolves_style_precedence(
+    project: Path,
+    capsys: pytest.CaptureFixture[str],
+    toml: str,
+    options: tuple[str, ...],
+    expected: str,
+) -> None:
+    config = project / "editorial.toml"
+    config.write_text(config.read_text(encoding="utf-8") + "\n[audio]\n" + toml, encoding="utf-8")
+    before = snapshot(project)
+    assert run(project, "--provider", "notebooklm", *options, "--dry-run", "--json") == 0
+    assert json.loads(capsys.readouterr().out)["details"]["style"] == expected
+    assert snapshot(project) == before
+
+
+def test_cli_style_without_audio_section_defaults_to_standard(project: Path) -> None:
+    from unittest.mock import patch
+
+    from editorial_pipeline.adapters.audio import AudioResult
+
+    with patch("editorial_pipeline.cli.commands.NotebookLMAdapter") as adapter:
+        adapter.return_value.build.return_value = AudioResult(
+            status="DRY_RUN", provider="notebooklm", audio_files=[]
+        )
+        assert run(project, "--provider", "notebooklm", "--dry-run") == 0
+        assert adapter.call_args.kwargs["style"] == "standard"
+        assert run(project, "--provider", "notebooklm", "--style", "sintesi", "--dry-run") == 0
+        assert adapter.call_args.kwargs["style"] == "sintesi"
+
+
+def test_cli_rejects_invalid_style(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        run(project, "--provider", "notebooklm", "--style", "podcast")
+    assert "invalid choice" in capsys.readouterr().err
+
+
+def test_cli_help_lists_style_choices(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        main(["build-audio", "--help"])
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "{standard,intervista,contraddittorio,racconto,sintesi}" in help_text
+    assert "dialog style" in help_text
+
+
+def test_invalid_audio_style_in_config_is_rejected(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = project / "editorial.toml"
+    config.write_text(
+        config.read_text(encoding="utf-8") + '\n[audio]\nstyle = "podcast"\n', encoding="utf-8"
+    )
+    before = snapshot(project)
+    assert run(project, "--provider", "notebooklm", "--dry-run") != 0
+    capsys.readouterr()
+    assert snapshot(project) == before

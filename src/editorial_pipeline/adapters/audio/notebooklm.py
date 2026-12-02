@@ -26,7 +26,42 @@ AudioLength = Literal["short", "default", "long"]
 AUDIO_LENGTHS: tuple[AudioLength, ...] = ("short", "default", "long")
 OverviewFormat = Literal["deep_dive", "brief", "critique", "debate"]
 OVERVIEW_FORMATS: tuple[OverviewFormat, ...] = ("deep_dive", "brief", "critique", "debate")
+AudioStyle = Literal["standard", "intervista", "contraddittorio", "racconto", "sintesi"]
+AUDIO_STYLES: tuple[AudioStyle, ...] = (
+    "standard",
+    "intervista",
+    "contraddittorio",
+    "racconto",
+    "sintesi",
+)
 PENDING_STATUSES = ("in_progress", "queued")
+
+# Host-role presets that vary the dialogue without relaxing FOCUS_RULES: every directive
+# stays sober, analytical and bound to the verified claims listed in the brief.
+STYLE_DIRECTIVES: dict[AudioStyle, str] = {
+    "standard": "",
+    "intervista": (
+        "un conduttore pone domande brevi e puntuali, l'altro risponde come esperto "
+        "attenendosi solo alle affermazioni verificate e ai relativi locator; niente "
+        "domande retoriche, niente aneddoti personali, niente opinioni non documentate."
+    ),
+    "contraddittorio": (
+        "i due conduttori mettono a confronto letture distinte delle stesse affermazioni "
+        "verificate, segnalando limiti, condizioni e incertezze dichiarate dalle fonti; "
+        "il confronto resta pacato e argomentato, senza polemica, senza vincitori e "
+        "senza introdurre tesi o dati esterni."
+    ),
+    "racconto": (
+        "esponete le affermazioni verificate in una sequenza ordinata e chiara (contesto, "
+        "dati, implicazioni dichiarate dalle fonti), con transizioni sobrie; niente "
+        "suspense, colpi di scena, personaggi o scene inventate."
+    ),
+    "sintesi": (
+        "procedete per punti essenziali, una affermazione verificata alla volta con fonte "
+        "e locator, frasi brevi e nessuna digressione; chiudete con un riepilogo fedele "
+        "che non aggiunge conclusioni non presenti nelle fonti."
+    ),
+}
 
 # Binding editorial brief for the Studio hosts (F-T007-02: emphatic register, cliches,
 # invented analogies and numbers, model results stretched beyond their stated horizon).
@@ -76,6 +111,7 @@ class NotebookLMAdapter(AudioProvider):
         length: AudioLength = "short",
         overview_format: OverviewFormat = "deep_dive",
         forbidden_phrases: Sequence[str] = (),
+        style: AudioStyle = "standard",
     ) -> None:
         super().__init__(project_root)
         if not math.isfinite(timeout) or timeout <= 0:
@@ -98,6 +134,11 @@ class NotebookLMAdapter(AudioProvider):
             raise ValueError(
                 "NotebookLM overview_format must be 'deep_dive', 'brief', 'critique' or 'debate'"
             )
+        if style not in AUDIO_STYLES:
+            raise ValueError(
+                "NotebookLM style must be 'standard', 'intervista', 'contraddittorio', "
+                "'racconto' or 'sintesi'"
+            )
         if isinstance(forbidden_phrases, str):
             raise TypeError("NotebookLM forbidden_phrases must be a sequence of phrases")
         self._corpus_id = corpus_id
@@ -109,6 +150,7 @@ class NotebookLMAdapter(AudioProvider):
         self.poll_interval = float(poll_interval)
         self.length: AudioLength = length
         self.overview_format: OverviewFormat = overview_format
+        self.style: AudioStyle = style
         self.forbidden_phrases = tuple(
             " ".join(phrase.split()) for phrase in forbidden_phrases if phrase.strip()
         )
@@ -192,6 +234,9 @@ class NotebookLMAdapter(AudioProvider):
         if self.forbidden_phrases:
             listed = ", ".join(f"'{phrase}'" for phrase in self.forbidden_phrases)
             parts.append(f"6. Espressioni vietate dal progetto, da non pronunciare: {listed}.")
+        directive = STYLE_DIRECTIVES[self.style]
+        if directive:
+            parts.append(f"Impostazione dialogica: {directive}")
         parts.append("Affermazioni verificate (testo, fonte, locator):\n" + claims)
         return "\n\n".join(parts)
 
@@ -267,6 +312,7 @@ class NotebookLMAdapter(AudioProvider):
                 "format": self.audio_format,
                 "length": self.length,
                 "overview_format": self.overview_format,
+                "style": self.style,
             },
         )
         if dry_run:
